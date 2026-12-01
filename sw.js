@@ -18,6 +18,11 @@ const CORE_ASSETS = [
 ];
 
 const MAX_IMAGE_CACHE_ITEMS = 700;
+// Mantém o cache existente; apenas registra quando cada imagem foi validada.
+const IMAGE_META_CACHE = `${CACHE_VERSION}-image-meta-v1`;
+const PRODUCT_IMAGE_TTL = 24 * 60 * 60 * 1000;
+const LOGO_IMAGE_TTL = 7 * PRODUCT_IMAGE_TTL;
+const imageRequests = new Map();
 
 self.addEventListener("install", event => {
   event.waitUntil(
@@ -29,12 +34,12 @@ self.addEventListener("install", event => {
 });
 
 self.addEventListener("activate", event => {
-  const permitidos = new Set([STATIC_CACHE, IMAGE_CACHE, DATA_CACHE, EXTERNAL_CACHE]);
+  const permitidos = new Set([STATIC_CACHE, IMAGE_CACHE, DATA_CACHE, EXTERNAL_CACHE, IMAGE_META_CACHE]);
 
   event.waitUntil(
     caches.keys()
       .then(keys => Promise.all(
-        keys.map(key => permitidos.has(key) ? null : caches.delete(key))
+        keys.map(key => !key.startsWith("catalogo-eldorado-") || permitidos.has(key) ? null : caches.delete(key))
       ))
       .then(() => self.clients.claim())
   );
@@ -67,7 +72,7 @@ self.addEventListener("fetch", event => {
       url.pathname.includes("/Logos/")
     )
   ) {
-    event.respondWith(cacheFirst(request, IMAGE_CACHE, true));
+    event.respondWith(imageWithExpiry(request, url.pathname.includes("/Logos/") ? LOGO_IMAGE_TTL : PRODUCT_IMAGE_TTL));
     return;
   }
 
@@ -94,6 +99,45 @@ self.addEventListener("fetch", event => {
 
   event.respondWith(cacheFirst(request, STATIC_CACHE));
 });
+
+// Imagens antigas sem data são revalidadas somente quando solicitadas.
+// Imagens dentro do prazo são servidas localmente; offline usa a última versão.
+function imageWithExpiry(request, ttl) {
+  const key = request.url;
+  if (!imageRequests.has(key)) {
+    const pending = refreshImageIfNeeded(request, ttl)
+      .finally(() => imageRequests.delete(key));
+    imageRequests.set(key, pending);
+  }
+  return imageRequests.get(key).then(response => response.clone());
+}
+
+async function refreshImageIfNeeded(request, ttl) {
+  const cache = await caches.open(IMAGE_CACHE);
+  const meta = await caches.open(IMAGE_META_CACHE);
+  const cached = await cache.match(request);
+  const stamp = await meta.match(request);
+  const checkedAt = stamp ? Number(await stamp.text()) : 0;
+  if (cached && checkedAt > 0 && Date.now() - checkedAt < ttl) return cached;
+
+  try {
+    // Revalida o cache HTTP também, sem mudar o nome da imagem.
+    const response = await fetch(request, { cache: "reload" });
+    if (response.ok && (response.headers.get("content-type") || "").toLowerCase().startsWith("image/")) {
+      try {
+        await cache.put(request, response.clone());
+        await meta.put(request, new Response(String(Date.now())));
+        await limitarCache(IMAGE_CACHE, MAX_IMAGE_CACHE_ITEMS);
+      } catch (erroCache) {
+        console.warn("Não foi possível salvar a imagem em cache", erroCache);
+      }
+      return response;
+    }
+    return cached || response;
+  } catch {
+    return cached || Response.error();
+  }
+}
 
 async function cacheFirst(request, cacheName, limitarImagens = false) {
   const cache = await caches.open(cacheName);
@@ -128,6 +172,14 @@ async function networkFirst(request, cacheName, fallbackUrl = null) {
       cache.put(request, response.clone()).catch(() => null);
     }
 
+    if (response.status >= 500 || response.status === 429) {
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      if (fallbackUrl) {
+        const fallback = await cache.match(fallbackUrl) || await caches.match(fallbackUrl);
+        if (fallback) return fallback;
+      }
+    }
     return response;
   } catch {
     const cached = await cache.match(request);
@@ -150,5 +202,10 @@ async function limitarCache(cacheName, limite) {
   if (chaves.length <= limite) return;
 
   const excedente = chaves.length - limite;
-  await Promise.all(chaves.slice(0, excedente).map(chave => cache.delete(chave)));
+  const removidas = chaves.slice(0, excedente);
+  await Promise.all(removidas.map(chave => cache.delete(chave)));
+  if (cacheName === IMAGE_CACHE) {
+    const meta = await caches.open(IMAGE_META_CACHE);
+    await Promise.all(removidas.map(chave => meta.delete(chave)));
+  }
 }
