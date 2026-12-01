@@ -3,12 +3,13 @@ const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
 const DATA_CACHE = `${CACHE_VERSION}-data`;
 const EXTERNAL_CACHE = `${CACHE_VERSION}-external`;
-const APP_VERSION = "20261103-opt1";
+const APP_VERSION = "20261201-img2";
+const CSS_VERSION = "20261103-opt1";
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  `./style.css?v=${APP_VERSION}`,
+  `./style.css?v=${CSS_VERSION}`,
   `./script.js?v=${APP_VERSION}`,
   "./manifest.json",
   "./Logos/Favicon.png",

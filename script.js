@@ -1,3 +1,18 @@
+// Revisões individuais: somente imagens alteradas recebem uma nova URL.
+const REVISOES_IMAGENS = Object.freeze({
+  "2015.jpg": "58a9691dea98d0af",
+  "88438.jpg": "dc5bdc158e4b3d33",
+  "94355.jpg": "4ec56030443e2c32"
+});
+
+function caminhoImagemProduto(nome) {
+  const arquivo = String(nome || "").trim();
+  if (!arquivo) return "";
+  const revisao = Object.prototype.hasOwnProperty.call(REVISOES_IMAGENS, arquivo)
+    ? REVISOES_IMAGENS[arquivo] : "";
+  return `Imagens/${arquivo}${revisao ? "?v=" + revisao : ""}`;
+}
+
 let perfilAtual = "nenhum";
 
 const ACESSO_ADMIN = {
@@ -997,7 +1012,7 @@ function mostrarProdutos() {
     const card = document.createElement("div");
     card.className = "card";
 
-    const caminhoImagem = produto.imagem ? `Imagens/${produto.imagem}` : "";
+    const caminhoImagem = caminhoImagemProduto(produto.imagem);
 
     card.innerHTML = `
       <button class="btn-favorito ${produtoEstaFavorito(produto) ? "ativo" : ""}" type="button" title="Favoritar produto" aria-label="Favoritar produto">
@@ -1801,7 +1816,7 @@ async function gerarPdfCotacaoV2() {
     carregarImagemProdutoParaPdf("Logos/Eldorado.png", false),
     ...cotacao.map(item =>
       carregarImagemProdutoParaPdf(
-        item.imagem ? `Imagens/${item.imagem}` : "",
+        caminhoImagemProduto(item.imagem),
         true
       )
     )
@@ -2897,7 +2912,7 @@ async function gerarPdfProdutosFiltrados() {
     Promise.all(
       produtosFiltrados.map(produto =>
         carregarImagemProdutoParaPdf(
-          produto.imagem ? `Imagens/${produto.imagem}` : "",
+          caminhoImagemProduto(produto.imagem),
           true
         )
       )
