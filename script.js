@@ -24,6 +24,45 @@ const CHAVE_SESSAO_ACESSO = "catalogoEldoradoPerfil";
 
 let indiceImagens = null;
 let carregamentoIndiceImagens = null;
+let datasImagens = new Map();
+const ORDENACOES_IMAGEM = [
+  ["imagem-antiga", "Imagens mais antigas"],
+  ["imagem-recente", "Imagens mais recentes"]
+];
+const formatadorDataImagem = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" });
+function dataImagemProduto(produto) {
+  if (!produtoTemImagemSalva(produto)) return null;
+  return datasImagens.get(String(produto.imagem || "").trim()) ?? null;
+}
+function atualizarOrdenacoesImagem() {
+  const select = document.getElementById("ordenacao");
+  const selecionada = select.value;
+  for (const [valor, rotulo] of ORDENACOES_IMAGEM) {
+    const existente = Array.from(select.options).find(opcao => opcao.value === valor);
+    if (!usuarioEhAdministrador()) { existente?.remove(); continue; }
+    const opcao = existente || new Option(rotulo, valor);
+    opcao.disabled = !(indiceImagens instanceof Set) || datasImagens.size === 0;
+    if (!existente) select.add(opcao);
+  }
+  if (ORDENACOES_IMAGEM.some(([valor]) => valor === selecionada) && (!usuarioEhAdministrador() || datasImagens.size === 0)) {
+    select.value = modoAtual === "novidades" ? "codigo-decrescente" : "maior-estoque";
+  }
+}
+function compararDataImagem(a, b, tipo) {
+  const da = dataImagemProduto(a), db = dataImagemProduto(b);
+  // Imagens sem data conhecida sempre ficam depois das datadas, em ambos os sentidos.
+  if (da === null && db !== null) return 1;
+  if (db === null && da !== null) return -1;
+  if (da !== null && db !== null && da !== db) return tipo === "imagem-antiga" ? da - db : db - da;
+  if (produtoTemImagemSalva(a) !== produtoTemImagemSalva(b)) return produtoTemImagemSalva(a) ? -1 : 1;
+  return compararCodigo(a, b);
+}
+function rotuloDataImagem(produto) {
+  if (!(indiceImagens instanceof Set)) return "";
+  if (!produtoTemImagemSalva(produto)) return '<div class="info info-administrativa data-imagem-admin">Imagem: não cadastrada ou arquivo ausente</div>';
+  const data = dataImagemProduto(produto);
+  return `<div class="info info-administrativa data-imagem-admin">Imagem: ${data === null ? "data desconhecida" : "atualizada em " + formatadorDataImagem.format(data)}</div>`;
+}
 
 function produtoTemImagemSalva(produto) {
   const arquivo = String(produto.imagem || "").trim();
@@ -52,16 +91,23 @@ async function carregarIndiceImagens() {
       const resposta = await fetch("indice-imagens.json", { cache: "no-store" });
       if (!resposta.ok) throw new Error("Índice indisponível");
       const dados = await resposta.json();
-      if (dados.versao !== 1 || !Array.isArray(dados.arquivos) || !dados.arquivos.every(a => typeof a === "string")) {
+      if (![1, 2].includes(dados.versao) || !Array.isArray(dados.arquivos) || !dados.arquivos.every(a => typeof a === "string")) {
         throw new Error("Índice inválido");
       }
       indiceImagens = new Set(dados.arquivos);
+      datasImagens = new Map(Object.entries(dados.datas || {}).filter(([arquivo, data]) => indiceImagens.has(arquivo) && Number.isFinite(data) && data > 0 && data <= 8640000000000000));
+      atualizarOrdenacoesImagem();
       filtro.disabled = false;
-      status.textContent = navigator.onLine ? "" : "Índice da última publicação disponível offline.";
-      status.hidden = navigator.onLine;
+      const avisos = [];
+      if (!navigator.onLine) avisos.push("Índice da última publicação disponível offline.");
+      if (!dados.historicoCompleto || datasImagens.size < indiceImagens.size) avisos.push("Algumas imagens podem estar sem data conhecida.");
+      if (!datasImagens.size) avisos.push("Ordenação por data indisponível nesta publicação.");
+      status.textContent = avisos.join(" ");
+      status.hidden = !avisos.length;
       if (usuarioEhAdministrador() && produtos.length) aplicarFiltros();
     } catch (erro) {
       filtro.value = "todos";
+      atualizarOrdenacoesImagem();
       status.textContent = "Índice indisponível. Atualize a página após a publicação.";
       console.warn("Não foi possível carregar o índice de imagens", erro);
     } finally {
@@ -173,6 +219,7 @@ function definirEtapaPortal(etapa) {
 function aplicarPerfilCatalogo(perfil) {
   perfilAtual = perfil;
   document.body.dataset.perfil = perfil;
+  atualizarOrdenacoesImagem();
   if (perfil === "administrador") carregarIndiceImagens();
   else document.getElementById("filtroImagem").value = "todos";
 
@@ -717,6 +764,10 @@ function ordenarProdutos(lista) {
   const listaOrdenada = [...lista];
 
   listaOrdenada.sort((a, b) => {
+    // Ordenação por imagem é prioritária quando escolhida explicitamente pelo administrador.
+    if (usuarioEhAdministrador() && datasImagens.size && ORDENACOES_IMAGEM.some(([valor]) => valor === tipoOrdenacao)) {
+      return compararDataImagem(a, b, tipoOrdenacao);
+    }
     if (existeBuscaCodigoFornecedor && a.relevanciaCodigoFornecedor !== b.relevanciaCodigoFornecedor) {
       return a.relevanciaCodigoFornecedor - b.relevanciaCodigoFornecedor;
     }
@@ -1093,6 +1144,7 @@ function mostrarProdutos() {
           ? `
             <div class="info info-administrativa">Código Fornecedor: ${produto.codigoFornecedor || "Não informado"}</div>
             <div class="fornecedor info-administrativa">${produto.fornecedor || "Fornecedor não informado"}</div>
+            ${rotuloDataImagem(produto)}
           `
           : ""
       }

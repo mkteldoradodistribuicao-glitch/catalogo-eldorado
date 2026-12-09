@@ -4073,3 +4073,7 @@ body[data-perfil="administrador"] .imagem-filtro-area {
   body[data-perfil="administrador"] .imagem-filtro-area { flex-direction: column; align-items: stretch; }
   .imagem-filtro-area select { width: 100%; }
 }
+
+/* Data da última alteração da imagem (apenas nos cards administrativos). */
+.data-imagem-admin { font-size: 12px; font-weight: 600; color: #53665b; margin-top: 5px; }
+body:not([data-perfil="administrador"]) .data-imagem-admin { display: none !important; }
