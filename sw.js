@@ -3,8 +3,8 @@ const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
 const DATA_CACHE = `${CACHE_VERSION}-data`;
 const EXTERNAL_CACHE = `${CACHE_VERSION}-external`;
-const APP_VERSION = "20261201-img2";
-const CSS_VERSION = "20261103-opt1";
+const APP_VERSION = "20261209-filtro-imagem1";
+const CSS_VERSION = "20261209-filtro-imagem1";
 
 const CORE_ASSETS = [
   "./",
@@ -60,6 +60,12 @@ self.addEventListener("fetch", event => {
 
   // Planilha: atualiza online e usa cache se estiver offline.
   if (url.origin === self.location.origin && url.pathname.endsWith("/Produtos.xlsx")) {
+    event.respondWith(networkFirst(request, DATA_CACHE));
+    return;
+  }
+
+  // Inventário da publicação: atualizado em rede, com fallback offline.
+  if (url.origin === self.location.origin && url.pathname.endsWith("/indice-imagens.json")) {
     event.respondWith(networkFirst(request, DATA_CACHE));
     return;
   }

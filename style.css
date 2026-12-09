@@ -4053,3 +4053,23 @@ body.cotacao-v2-aberta {
     transition: none !important;
   }
 }
+
+
+/* Filtro administrativo de imagens */
+.imagem-filtro-area { display: none; }
+body[data-perfil="administrador"] .imagem-filtro-area {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.imagem-filtro-area label { font-size: 14px; font-weight: bold; color: var(--cor-principal); }
+.imagem-filtro-area select {
+  padding: 12px 14px; border: 1px solid #cfcfcf; border-radius: 10px;
+  background: white; color: #222; font-size: 14px; cursor: pointer;
+  min-width: 0; max-width: 100%;
+}
+.imagem-filtro-area select:disabled { cursor: wait; opacity: .65; }
+.status-indice-imagens { flex-basis: 100%; font-size: 12px; color: #66542b; }
+.status-indice-imagens[hidden] { display: none !important; }
+@media (max-width: 700px) {
+  body[data-perfil="administrador"] .imagem-filtro-area { flex-direction: column; align-items: stretch; }
+  .imagem-filtro-area select { width: 100%; }
+}

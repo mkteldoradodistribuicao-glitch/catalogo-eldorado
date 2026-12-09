@@ -22,6 +22,55 @@ const ACESSO_ADMIN = {
 
 const CHAVE_SESSAO_ACESSO = "catalogoEldoradoPerfil";
 
+let indiceImagens = null;
+let carregamentoIndiceImagens = null;
+
+function produtoTemImagemSalva(produto) {
+  const arquivo = String(produto.imagem || "").trim();
+  return !!arquivo && indiceImagens instanceof Set && indiceImagens.has(arquivo);
+}
+
+function aplicarFiltroImagem(lista) {
+  if (!usuarioEhAdministrador() || !(indiceImagens instanceof Set)) return lista;
+  const tipo = document.getElementById("filtroImagem").value;
+  if (tipo === "sem-imagem") return lista.filter(produto => !produtoTemImagemSalva(produto));
+  if (tipo === "com-imagem") return lista.filter(produtoTemImagemSalva);
+  return lista;
+}
+
+async function carregarIndiceImagens() {
+  if (!usuarioEhAdministrador()) return;
+  if (indiceImagens instanceof Set) return;
+  if (carregamentoIndiceImagens) return carregamentoIndiceImagens;
+  const filtro = document.getElementById("filtroImagem");
+  const status = document.getElementById("statusIndiceImagens");
+  filtro.disabled = true;
+  status.hidden = false;
+  status.textContent = "Verificando imagens…";
+  carregamentoIndiceImagens = (async () => {
+    try {
+      const resposta = await fetch("indice-imagens.json", { cache: "no-store" });
+      if (!resposta.ok) throw new Error("Índice indisponível");
+      const dados = await resposta.json();
+      if (dados.versao !== 1 || !Array.isArray(dados.arquivos) || !dados.arquivos.every(a => typeof a === "string")) {
+        throw new Error("Índice inválido");
+      }
+      indiceImagens = new Set(dados.arquivos);
+      filtro.disabled = false;
+      status.textContent = navigator.onLine ? "" : "Índice da última publicação disponível offline.";
+      status.hidden = navigator.onLine;
+      if (usuarioEhAdministrador() && produtos.length) aplicarFiltros();
+    } catch (erro) {
+      filtro.value = "todos";
+      status.textContent = "Índice indisponível. Atualize a página após a publicação.";
+      console.warn("Não foi possível carregar o índice de imagens", erro);
+    } finally {
+      carregamentoIndiceImagens = null;
+    }
+  })();
+  return carregamentoIndiceImagens;
+}
+
 let produtos = [];
 let produtosFiltrados = [];
 let favoritos = [];
@@ -124,6 +173,9 @@ function definirEtapaPortal(etapa) {
 function aplicarPerfilCatalogo(perfil) {
   perfilAtual = perfil;
   document.body.dataset.perfil = perfil;
+  if (perfil === "administrador") carregarIndiceImagens();
+  else document.getElementById("filtroImagem").value = "todos";
+
 
   const perfilNome = document.getElementById("perfilAcessoNome");
   if (perfilNome) {
@@ -936,6 +988,8 @@ function aplicarFiltros() {
     produtoCombinaBuscaPrincipal(produto, buscaPrincipal)
   );
 
+  resultado = aplicarFiltroImagem(resultado);
+
   produtosFiltrados = ordenarProdutos(resultado);
   paginaAtual = 1;
   mostrarProdutos();
@@ -1012,7 +1066,8 @@ function mostrarProdutos() {
     const card = document.createElement("div");
     card.className = "card";
 
-    const caminhoImagem = caminhoImagemProduto(produto.imagem);
+    const imagemAusente = usuarioEhAdministrador() && indiceImagens instanceof Set && !produtoTemImagemSalva(produto);
+    const caminhoImagem = imagemAusente ? "" : caminhoImagemProduto(produto.imagem);
 
     card.innerHTML = `
       <button class="btn-favorito ${produtoEstaFavorito(produto) ? "ativo" : ""}" type="button" title="Favoritar produto" aria-label="Favoritar produto">
@@ -1022,9 +1077,9 @@ function mostrarProdutos() {
       <div class="card-imagem">
         ${produto.novidade ? `<span class="selo-novidade">NOVIDADE</span>` : ""}
         ${
-          produto.imagem
+          caminhoImagem
             ? `<img src="${caminhoImagem}" alt="${produto.descricao}" loading="lazy" decoding="async" fetchpriority="low" onerror="this.outerHTML='<div class=&quot;sem-imagem&quot;>Imagem não encontrada</div>'">`
-            : `<div class="sem-imagem">Sem imagem</div>`
+            : `<div class="sem-imagem">${imagemAusente && produto.imagem ? "Arquivo de imagem não encontrado" : "Sem imagem"}</div>`
         }
       </div>
 
@@ -1108,6 +1163,7 @@ function limparFiltros() {
   document.getElementById("buscaFornecedor").value = "";
   document.getElementById("ordenacao").value = modoAtual === "novidades" ? "codigo-decrescente" : "maior-estoque";
   document.getElementById("filtroEstoque").value = "com-estoque";
+  document.getElementById("filtroImagem").value = "todos";
   document.getElementById("sugestoesFornecedor").classList.remove("ativo");
   limparCategoriaSelecionada();
 
@@ -3036,6 +3092,8 @@ document.getElementById("buscaFornecedor").addEventListener("input", () => {
 document.getElementById("buscaFornecedor").addEventListener("focus", mostrarSugestoesFornecedor);
 
 document.getElementById("ordenacao").addEventListener("change", aplicarFiltros);
+
+document.getElementById("filtroImagem").addEventListener("change", aplicarFiltros);
 
 document.getElementById("filtroEstoque").addEventListener("change", () => {
   mostrarSugestoesFornecedor();
