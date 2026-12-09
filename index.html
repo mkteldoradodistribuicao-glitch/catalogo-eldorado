@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="Logos/Favicon.png" />
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#009639" />
-  <link rel="stylesheet" href="style.css?v=20261209-ordenacao-imagens2" />
+  <link rel="stylesheet" href="style.css?v=20261209-datas-auto5" />
 </head>
 <body class="tema-eldorado" data-perfil="nenhum">
 
@@ -236,10 +236,15 @@
             <option value="sem-imagem">Produtos sem imagem</option>
             <option value="com-imagem">Produtos com imagem</option>
           </select>
-          <span id="statusIndiceImagens" class="status-indice-imagens" role="status" hidden></span>
         </div>
 
         <button id="btnLimparFiltros" class="btn-limpar" type="button">Limpar Filtros</button>
+      </div>
+
+      <div class="datas-imagens-admin somente-admin">
+        <button id="btnVincularPastaImagens" type="button" disabled>Vincular pasta de imagens</button>
+        <button id="btnDesvincularPastaImagens" type="button" hidden>Desvincular</button>
+        <p id="statusIndiceImagens" class="status-indice-imagens" role="status" hidden></p>
       </div>
 
       <div id="paginacaoSuperior" class="paginacao paginacao-superior"></div>
@@ -414,10 +419,10 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
   <script src="https://unpkg.com/@zxing/browser@0.1.5/umd/zxing-browser.min.js"></script>
-  <script src="script.js?v=20261209-ordenacao-imagens2"></script>
+  <script src="script.js?v=20261209-datas-auto5"></script>
   <script>
     if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => navigator.serviceWorker.register("sw.js?v=20261209-ordenacao-imagens2", { updateViaCache: "none" }).catch(() => {}));
+      window.addEventListener("load", () => navigator.serviceWorker.register("sw.js?v=20261209-datas-auto5", { updateViaCache: "none" }).catch(() => {}));
     }
   </script>
 

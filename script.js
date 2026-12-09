@@ -25,11 +25,137 @@ const CHAVE_SESSAO_ACESSO = "catalogoEldoradoPerfil";
 let indiceImagens = null;
 let carregamentoIndiceImagens = null;
 let datasImagens = new Map();
+let datasPublicadas = new Map();
+let tamanhosPublicados = new Map();
+let origemDatasImagem = "EXIF";
+let pastaImagensLocal = null;
+let leituraLocalAtiva = null;
+let ultimaLeituraLocal = 0;
+let epocaLeituraLocal = 0;
+const DB_DATAS_IMAGENS = "eldorado-pasta-imagens-v1";
+const FORMATADOR_EXIF = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", dateStyle: "short", timeStyle: "short" });
+
+function bancoPastaImagens(modo, valor) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_DATAS_IMAGENS, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("config");
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      const tx = db.transaction("config", modo === "ler" ? "readonly" : "readwrite");
+      const store = tx.objectStore("config");
+      const op = modo === "ler" ? store.get("pasta") : modo === "remover" ? store.delete("pasta") : store.put(valor,"pasta");
+      tx.oncomplete = () => { db.close(); resolve(op.result); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  });
+}
+function avisoDatasImagem(texto) {
+  const status = document.getElementById("statusIndiceImagens");
+  status.textContent = texto;
+  status.hidden = !texto;
+}
+function atualizarVisaoDatasImagem() {
+  atualizarOrdenacoesImagem();
+  if (usuarioEhAdministrador() && produtos.length) aplicarFiltros();
+}
+function usarDatasPublicadas() {
+  datasImagens = new Map(datasPublicadas);
+  origemDatasImagem = "EXIF";
+  avisoDatasImagem(datasImagens.size ? `Datas EXIF disponíveis: ${datasImagens.size.toLocaleString("pt-BR")} de ${indiceImagens?.size.toLocaleString("pt-BR") || "0"}. Vincule a pasta Imagens para consultar datas de modificação locais.` : "Sem datas EXIF identificadas. Vincule a pasta Imagens para ordenar pelas datas de modificação do computador.");
+  atualizarVisaoDatasImagem();
+}
+function atualizarBotoesPasta() {
+  const vincular = document.getElementById("btnVincularPastaImagens");
+  const desconectar = document.getElementById("btnDesvincularPastaImagens");
+  vincular.textContent = pastaImagensLocal ? "Autorizar / atualizar pasta" : "Vincular pasta de imagens";
+  desconectar.hidden = !pastaImagensLocal;
+  vincular.disabled = !(indiceImagens instanceof Set) || typeof window.showDirectoryPicker !== "function";
+  if(typeof window.showDirectoryPicker !== "function") vincular.title = "Use Chrome ou Edge no computador, em HTTPS.";
+}
+async function lerPastaImagensLocal() {
+  if (!usuarioEhAdministrador() || !pastaImagensLocal || !(indiceImagens instanceof Set)) return;
+  if (leituraLocalAtiva) return leituraLocalAtiva;
+  const pasta = pastaImagensLocal, epoca = epocaLeituraLocal;
+  leituraLocalAtiva = (async () => {
+    try {
+      if(await pasta.queryPermission({mode:"read"}) !== "granted") {
+        usarDatasPublicadas();
+        avisoDatasImagem("Autorize novamente a pasta para retomar a leitura automática. Enquanto isso, apenas as datas EXIF publicadas estão disponíveis.");
+        return;
+      }
+      avisoDatasImagem("Lendo datas da pasta local…");
+      const mapa = new Map();
+      // Apenas arquivos publicados, sem baixar imagens pela internet.
+      async function percorrer(dir, prefixo="") {
+        let lote=[];
+        for await(const [nome, handle] of dir.entries()) {
+          if(epoca!==epocaLeituraLocal || !usuarioEhAdministrador()) return;
+          const relativo=prefixo+nome;
+          if(handle.kind==="directory") { await percorrer(handle,relativo+"/"); continue; }
+          if(!indiceImagens.has(relativo))continue;
+          lote.push((async()=>{try{const arq=await handle.getFile(); const data=arq.lastModified;
+            // Tamanho diferente indica que a versão local ainda pode não estar publicada.
+            if(arq.size>0 && (!tamanhosPublicados.has(relativo) || tamanhosPublicados.get(relativo)===arq.size) && Number.isFinite(data) && data>0) mapa.set(relativo,data);
+          }catch{}})());
+          if(lote.length>=32){await Promise.all(lote); lote=[];}
+        }
+        await Promise.all(lote);
+      }
+      await percorrer(pasta);
+      if(epoca!==epocaLeituraLocal || !usuarioEhAdministrador())return;
+      ultimaLeituraLocal=Date.now();
+      if(!mapa.size) { usarDatasPublicadas(); avisoDatasImagem("Nenhum arquivo publicado correspondente nesta pasta. Verifique se selecionou a pasta Imagens original."); return; }
+      datasImagens=mapa;
+      origemDatasImagem="local";
+      avisoDatasImagem(`Datas de modificação locais: ${mapa.size.toLocaleString("pt-BR")} de ${indiceImagens.size.toLocaleString("pt-BR")} imagens. Atualização automática neste navegador.`);
+      atualizarVisaoDatasImagem();
+    } catch(erro) {
+      if(epoca!==epocaLeituraLocal || !usuarioEhAdministrador())return;
+      usarDatasPublicadas(); avisoDatasImagem("Não foi possível acessar a pasta local. Autorize novamente.");
+      console.warn("Leitura da pasta local",erro);
+    } finally { leituraLocalAtiva=null; atualizarBotoesPasta(); }
+  })();
+  return leituraLocalAtiva;
+}
+async function restaurarPastaImagens() {
+  if (!usuarioEhAdministrador() || typeof window.showDirectoryPicker !== "function") return;
+  try { pastaImagensLocal = await bancoPastaImagens("ler") || null; } catch { pastaImagensLocal = null; }
+  atualizarBotoesPasta();
+  if(pastaImagensLocal && usuarioEhAdministrador()) await lerPastaImagensLocal();
+}
+async function vincularPastaImagens() {
+  if(!usuarioEhAdministrador() || leituraLocalAtiva || !(indiceImagens instanceof Set))return;
+  try {
+    let pasta=pastaImagensLocal;
+    if(pasta && await pasta.queryPermission({mode:"read"})!=="granted") {
+      if(await pasta.requestPermission({mode:"read"})!=="granted")return;
+    } else if(!pasta) {
+      pasta=await window.showDirectoryPicker({id:"eldorado-imagens",mode:"read",startIn:"documents"});
+      if(pasta.name.toLowerCase()!=="imagens") { avisoDatasImagem("Selecione diretamente a pasta Imagens do repositório."); return; }
+    }
+    if(!usuarioEhAdministrador())return;
+    pastaImagensLocal=pasta;
+    try { await bancoPastaImagens("salvar",pasta); } catch { console.warn("Não foi possível lembrar a pasta entre sessões."); }
+    atualizarBotoesPasta(); await lerPastaImagensLocal();
+  } catch(erro) { if(erro.name!=="AbortError")avisoDatasImagem("Não foi possível vincular a pasta. Utilize Chrome ou Edge e conceda acesso de leitura."); }
+}
+async function desvincularPastaImagens() {
+  if(!usuarioEhAdministrador())return;
+  epocaLeituraLocal++; pastaImagensLocal=null; ultimaLeituraLocal=0;
+  try { await bancoPastaImagens("remover"); } catch {}
+  atualizarBotoesPasta(); usarDatasPublicadas();
+}
+function verificarPastaAoRetornar() {
+  if(!document.hidden && usuarioEhAdministrador() && pastaImagensLocal && Date.now()-ultimaLeituraLocal>30000) lerPastaImagensLocal();
+}
+
 const ORDENACOES_IMAGEM = [
   ["imagem-antiga", "Imagens mais antigas"],
   ["imagem-recente", "Imagens mais recentes"]
 ];
-const formatadorDataImagem = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" });
+const formatadorDataImagem = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
 function dataImagemProduto(produto) {
   if (!produtoTemImagemSalva(produto)) return null;
   return datasImagens.get(String(produto.imagem || "").trim()) ?? null;
@@ -61,7 +187,7 @@ function rotuloDataImagem(produto) {
   if (!(indiceImagens instanceof Set)) return "";
   if (!produtoTemImagemSalva(produto)) return '<div class="info info-administrativa data-imagem-admin">Imagem: não cadastrada ou arquivo ausente</div>';
   const data = dataImagemProduto(produto);
-  return `<div class="info info-administrativa data-imagem-admin">Imagem: ${data === null ? "data desconhecida" : "atualizada em " + formatadorDataImagem.format(data)}</div>`;
+  return `<div class="info info-administrativa data-imagem-admin">Imagem: ${data === null ? "data desconhecida" : (origemDatasImagem === "local" ? "modificada em: " + formatadorDataImagem.format(data) : "data EXIF: " + FORMATADOR_EXIF.format(data))}</div>`;
 }
 
 function produtoTemImagemSalva(produto) {
@@ -79,7 +205,7 @@ function aplicarFiltroImagem(lista) {
 
 async function carregarIndiceImagens() {
   if (!usuarioEhAdministrador()) return;
-  if (indiceImagens instanceof Set) return;
+  if (indiceImagens instanceof Set) { await restaurarPastaImagens(); return; }
   if (carregamentoIndiceImagens) return carregamentoIndiceImagens;
   const filtro = document.getElementById("filtroImagem");
   const status = document.getElementById("statusIndiceImagens");
@@ -91,20 +217,16 @@ async function carregarIndiceImagens() {
       const resposta = await fetch("indice-imagens.json", { cache: "no-store" });
       if (!resposta.ok) throw new Error("Índice indisponível");
       const dados = await resposta.json();
-      if (![1, 2].includes(dados.versao) || !Array.isArray(dados.arquivos) || !dados.arquivos.every(a => typeof a === "string")) {
+      if (dados.versao !== 4 || !Array.isArray(dados.arquivos) || !dados.arquivos.every(a => typeof a === "string")) {
         throw new Error("Índice inválido");
       }
       indiceImagens = new Set(dados.arquivos);
-      datasImagens = new Map(Object.entries(dados.datas || {}).filter(([arquivo, data]) => indiceImagens.has(arquivo) && Number.isFinite(data) && data > 0 && data <= 8640000000000000));
-      atualizarOrdenacoesImagem();
+      datasPublicadas = new Map(Object.entries(dados.datas || {}).filter(([arquivo, data]) => indiceImagens.has(arquivo) && Number.isFinite(data) && Math.abs(data) <= 8640000000000000));
+      tamanhosPublicados = new Map(Object.entries(dados.tamanhos || {}).filter(([arquivo, tamanho]) => indiceImagens.has(arquivo) && Number.isSafeInteger(tamanho) && tamanho > 0));
       filtro.disabled = false;
-      const avisos = [];
-      if (!navigator.onLine) avisos.push("Índice da última publicação disponível offline.");
-      if (!dados.historicoCompleto || datasImagens.size < indiceImagens.size) avisos.push("Algumas imagens podem estar sem data conhecida.");
-      if (!datasImagens.size) avisos.push("Ordenação por data indisponível nesta publicação.");
-      status.textContent = avisos.join(" ");
-      status.hidden = !avisos.length;
-      if (usuarioEhAdministrador() && produtos.length) aplicarFiltros();
+      usarDatasPublicadas();
+      atualizarBotoesPasta();
+      await restaurarPastaImagens();
     } catch (erro) {
       filtro.value = "todos";
       atualizarOrdenacoesImagem();
@@ -221,7 +343,7 @@ function aplicarPerfilCatalogo(perfil) {
   document.body.dataset.perfil = perfil;
   atualizarOrdenacoesImagem();
   if (perfil === "administrador") carregarIndiceImagens();
-  else document.getElementById("filtroImagem").value = "todos";
+  else { epocaLeituraLocal++; document.getElementById("filtroImagem").value = "todos"; }
 
 
   const perfilNome = document.getElementById("perfilAcessoNome");
@@ -3269,6 +3391,12 @@ window.addEventListener("resize", () => {
   mostrarProdutos();
 });
 
+document.getElementById("btnVincularPastaImagens").addEventListener("click", vincularPastaImagens);
+document.getElementById("btnDesvincularPastaImagens").addEventListener("click", desvincularPastaImagens);
+window.addEventListener("focus", verificarPastaAoRetornar);
+document.addEventListener("visibilitychange", verificarPastaAoRetornar);
+// Atualiza enquanto o administrador permanece na página, sem usar CDN.
+setInterval(verificarPastaAoRetornar, 120000);
 document.getElementById("ordenacao").value = "maior-estoque";
 configurarAnimacaoCabecalho();
 configurarRodapeCatalogo();

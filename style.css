@@ -4077,3 +4077,87 @@ body[data-perfil="administrador"] .imagem-filtro-area {
 /* Data da última alteração da imagem (apenas nos cards administrativos). */
 .data-imagem-admin { font-size: 12px; font-weight: 600; color: #53665b; margin-top: 5px; }
 body:not([data-perfil="administrador"]) .data-imagem-admin { display: none !important; }
+
+
+/* Layout administrativo dos filtros: uma linha uniforme no desktop. */
+body[data-perfil="administrador"] .filtros-area .controles-area {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.22fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+body[data-perfil="administrador"] .controles-area > :is(.ordenacao-area, .estoque-area, .imagem-filtro-area) {
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+body[data-perfil="administrador"] .controles-area label { flex: 0 0 auto; white-space: nowrap; }
+body[data-perfil="administrador"] .controles-area select {
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0 10px;
+}
+body[data-perfil="administrador"] .controles-area .btn-limpar {
+  min-height: 44px;
+  height: 44px;
+  width: 100%;
+  white-space: nowrap;
+  align-self: end;
+}
+/* O aviso não participa da grade de filtros, portanto não aumenta o botão. */
+.filtros-area > .status-indice-imagens {
+  display: block;
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #66542b;
+  text-align: center;
+}
+.filtros-area > .status-indice-imagens[hidden],
+body:not([data-perfil="administrador"]) .filtros-area > .status-indice-imagens { display: none !important; }
+body[data-perfil="administrador"] .filtros-area .paginacao-superior { margin-top: 12px; }
+@media (max-width: 1050px) {
+  body[data-perfil="administrador"] .filtros-area .controles-area {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: 10px 12px;
+  }
+  body[data-perfil="administrador"] .controles-area > :is(.ordenacao-area, .estoque-area, .imagem-filtro-area) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  body[data-perfil="administrador"] .controles-area select { flex: none; }
+}
+@media (max-width: 700px) {
+  body[data-perfil="administrador"] .filtros-area .busca-area {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+  body[data-perfil="administrador"] .busca-area #buscaPrincipal { grid-column: 1 / -1; }
+  body[data-perfil="administrador"] .busca-area > * { min-width: 0; }
+  body[data-perfil="administrador"] .busca-area input { padding: 12px 10px; font-size: 13px; }
+  body[data-perfil="administrador"] .controles-area label { font-size: 12px; }
+  body[data-perfil="administrador"] .controles-area select { font-size: 13px; padding: 0 7px; }
+  body[data-perfil="administrador"] .controles-area .btn-limpar { font-size: 13px; padding: 0 8px; }
+  body[data-perfil="administrador"] .filtros-area { padding: 12px; }
+  body[data-perfil="administrador"] .filtros-area .paginacao-superior { flex-direction: row; gap: 6px; }
+}
+@media (max-width: 420px) {
+  /* A opção de estoque é longa: dá a ela uma linha completa em telas estreitas. */
+  body[data-perfil="administrador"] .controles-area > .estoque-area { grid-column: 1 / -1; grid-row: 2; }
+  body[data-perfil="administrador"] .controles-area > .imagem-filtro-area { grid-column: 2; grid-row: 1; }
+  body[data-perfil="administrador"] .controles-area .btn-limpar { grid-column: 1 / -1; grid-row: 3; }
+}
+
+/* Acesso administrativo às datas locais, separado da linha de filtros. */
+.datas-imagens-admin { display: none; }
+body[data-perfil="administrador"] .datas-imagens-admin { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px 12px; margin-top:10px; }
+.datas-imagens-admin button { border:1px solid #c7d9cc; background:#fff; color:#008d39; font-size:12px; font-weight:600; border-radius:7px; padding:6px 10px; cursor:pointer; }
+.datas-imagens-admin button[hidden] { display:none!important; }
+.datas-imagens-admin button:disabled { opacity:.55; cursor:not-allowed; }
+.datas-imagens-admin .status-indice-imagens { flex:1 1 100%; text-align:center; margin:0; font-size:11px; line-height:1.4; }
