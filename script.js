@@ -534,6 +534,7 @@ async function carregarProdutos() {
       .map(linha => criarProdutoAPartirDaLinha(linha, estrutura.indices))
       .filter(produto => produto.codigo || produto.descricao || produto.ean);
 
+    completarDadosComerciais(produtos, workbook, estrutura.indices);
     sincronizarDadosCotacaoComProdutos();
     marcarNovidades();
     carregarFavoritos();
@@ -544,6 +545,40 @@ async function carregarProdutos() {
     document.getElementById("catalogo").innerHTML =
       "<p>Não foi possível carregar a planilha de produtos.</p>";
     console.error(erro);
+  }
+}
+
+// Versões anteriores do arquivo mantêm os campos comerciais apenas na aba do ERP.
+function completarDadosComerciais(lista, workbook, indices) {
+  if (!indices || (indices.precoVenda >= 0 && indices.codigoComprador >= 0)) return;
+  const aba = workbook.SheetNames.slice(1).find(nome => normalizar(nome) === "planilha1");
+  if (!aba) return;
+  const linhas = XLSX.utils.sheet_to_json(workbook.Sheets[aba], { header: 1, defval: "" });
+  const chave = valor => normalizar(valor).replace(/[.\s_-]+/g, "");
+  const inicio = linhas.findIndex(linha => {
+    const h = linha.map(chave);
+    return h.includes("codigo") && (h.includes("pvenda") || h.includes("comprador"));
+  });
+  if (inicio < 0) return;
+  const h = linhas[inicio].map(chave);
+  const codigo = h.indexOf("codigo"), venda = h.indexOf("pvenda"), comprador = h.indexOf("comprador");
+  const porCodigo = new Map();
+  for (const linha of linhas.slice(inicio + 1)) {
+    const id = textoCadastro(linha[codigo]);
+    if (!id) continue;
+    // Não escolher um registro arbitrário quando houver códigos duplicados.
+    porCodigo.set(id, porCodigo.has(id) ? null : linha);
+  }
+  for (const p of lista) {
+    const linha = porCodigo.get(p.codigo);
+    if (indices.precoVenda < 0 && venda >= 0) {
+      p.precoVenda = interpretarPrecoVenda(linha?.[venda]);
+      if (p.precoVenda === null) p.pendenciasCadastro.push("Preço de Venda");
+    }
+    if (indices.codigoComprador < 0 && comprador >= 0) {
+      p.codigoComprador = textoCadastro(linha?.[comprador]);
+      if (!p.codigoComprador) p.pendenciasCadastro.push("Código do Comprador");
+    }
   }
 }
 
