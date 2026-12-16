@@ -585,6 +585,13 @@ function detectarEstruturaDaPlanilha(dados) {
     return -1;
   };
 
+  // Os títulos curtos do ERP devem corresponder à coluna inteira.
+  const tituloCurto = nome => cabecalho.findIndex(valor =>
+    valor.replace(/[.\s_-]+/g, "") === nome
+  );
+  const colunaVenda = tituloCurto("pvenda");
+  const colunaComprador = tituloCurto("comprador");
+
   return {
     linhas: dados.slice(indiceCabecalho + 1),
     indices: {
@@ -598,8 +605,8 @@ function detectarEstruturaDaPlanilha(dados) {
       codigoFornecedor: localizar("codigo fornecedor", "codigo do fornecedor"),
       fornecedor: localizar("fornecedor"),
       categoria: localizar("categoria"),
-      precoVenda: localizar("preço de venda", "preço venda", "preço de venda unitário", "valor de venda", "pr venda", "vl venda", "vlr venda"),
-      codigoComprador: localizar("código do comprador", "código comprador", "cod comprador", "cod. comprador", "cod. do comprador", "codcomprador", "código de comprador")
+      precoVenda: colunaVenda >= 0 ? colunaVenda : localizar("preço de venda", "preço venda", "preço de venda unitário", "valor de venda", "pr venda", "vl venda", "vlr venda"),
+      codigoComprador: colunaComprador >= 0 ? colunaComprador : localizar("código do comprador", "código comprador", "cod comprador", "cod. comprador", "cod. do comprador", "codcomprador", "código de comprador")
     }
   };
 }
