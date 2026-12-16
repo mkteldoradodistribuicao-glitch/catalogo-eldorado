@@ -4161,3 +4161,10 @@ body[data-perfil="administrador"] .datas-imagens-admin { display:flex; flex-wrap
 .datas-imagens-admin button[hidden] { display:none!important; }
 .datas-imagens-admin button:disabled { opacity:.55; cursor:not-allowed; }
 .datas-imagens-admin .status-indice-imagens { flex:1 1 100%; text-align:center; margin:0; font-size:11px; line-height:1.4; }
+
+/* Revisão administrativa sem alterar a grade principal. */
+.cadastro-filtro-admin {display:flex;align-items:center;gap:7px;max-width:100%;}
+.cadastro-filtro-admin label {font-size:12px;font-weight:700;color:var(--cor-principal);}
+.cadastro-filtro-admin select {max-width:100%;min-width:0;border:1px solid #c7d9cc;border-radius:7px;background:white;padding:6px 8px;font-size:12px;color:#222;}
+.pendencia-admin {color:#86570a!important;font-size:12px;font-weight:600;overflow-wrap:anywhere;}
+.btn-adicionar-cotacao-v2:disabled {opacity:.6;cursor:not-allowed;}

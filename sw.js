@@ -3,8 +3,8 @@ const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
 const DATA_CACHE = `${CACHE_VERSION}-data`;
 const EXTERNAL_CACHE = `${CACHE_VERSION}-external`;
-const APP_VERSION = "20261209-datas-auto5";
-const CSS_VERSION = "20261209-datas-auto5";
+const APP_VERSION = "20261216-preco-comprador1";
+const CSS_VERSION = "20261216-preco-comprador1";
 
 const CORE_ASSETS = [
   "./",

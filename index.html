@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="Logos/Favicon.png" />
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#009639" />
-  <link rel="stylesheet" href="style.css?v=20261209-datas-auto5" />
+  <link rel="stylesheet" href="style.css?v=20261216-preco-comprador1" />
 </head>
 <body class="tema-eldorado" data-perfil="nenhum">
 
@@ -235,6 +235,7 @@
             <option value="todos" selected>Todas as imagens</option>
             <option value="sem-imagem">Produtos sem imagem</option>
             <option value="com-imagem">Produtos com imagem</option>
+            <option value="sem-data">Imagens sem data</option>
           </select>
         </div>
 
@@ -242,6 +243,7 @@
       </div>
 
       <div class="datas-imagens-admin somente-admin">
+        <div class="cadastro-filtro-admin"><label for="filtroCadastro">Cadastro:</label> <select id="filtroCadastro"><option value="todos">Todos os cadastros</option><option value="pendentes">Cadastros pendentes</option></select></div>
         <button id="btnVincularPastaImagens" type="button" disabled>Vincular pasta de imagens</button>
         <button id="btnDesvincularPastaImagens" type="button" hidden>Desvincular</button>
         <p id="statusIndiceImagens" class="status-indice-imagens" role="status" hidden></p>
@@ -419,10 +421,10 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
   <script src="https://unpkg.com/@zxing/browser@0.1.5/umd/zxing-browser.min.js"></script>
-  <script src="script.js?v=20261209-datas-auto5"></script>
+  <script src="script.js?v=20261216-preco-comprador1"></script>
   <script>
     if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => navigator.serviceWorker.register("sw.js?v=20261209-datas-auto5", { updateViaCache: "none" }).catch(() => {}));
+      window.addEventListener("load", () => navigator.serviceWorker.register("sw.js?v=20261216-preco-comprador1", { updateViaCache: "none" }).catch(() => {}));
     }
   </script>
 

@@ -26,6 +26,8 @@ let indiceImagens = null;
 let carregamentoIndiceImagens = null;
 let datasImagens = new Map();
 let datasPublicadas = new Map();
+let datasLocais = new Map();
+let imagensLocaisDivergentes = new Set();
 let tamanhosPublicados = new Map();
 let origemDatasImagem = "EXIF";
 let pastaImagensLocal = null;
@@ -61,6 +63,8 @@ function atualizarVisaoDatasImagem() {
   if (usuarioEhAdministrador() && produtos.length) aplicarFiltros();
 }
 function usarDatasPublicadas() {
+  datasLocais = new Map();
+  imagensLocaisDivergentes = new Set();
   datasImagens = new Map(datasPublicadas);
   origemDatasImagem = "EXIF";
   avisoDatasImagem(datasImagens.size ? `Datas EXIF disponíveis: ${datasImagens.size.toLocaleString("pt-BR")} de ${indiceImagens?.size.toLocaleString("pt-BR") || "0"}. Vincule a pasta Imagens para consultar datas de modificação locais.` : "Sem datas EXIF identificadas. Vincule a pasta Imagens para ordenar pelas datas de modificação do computador.");
@@ -87,6 +91,7 @@ async function lerPastaImagensLocal() {
       }
       avisoDatasImagem("Lendo datas da pasta local…");
       const mapa = new Map();
+      const divergentes = new Set();
       // Apenas arquivos publicados, sem baixar imagens pela internet.
       async function percorrer(dir, prefixo="") {
         let lote=[];
@@ -97,7 +102,8 @@ async function lerPastaImagensLocal() {
           if(!indiceImagens.has(relativo))continue;
           lote.push((async()=>{try{const arq=await handle.getFile(); const data=arq.lastModified;
             // Tamanho diferente indica que a versão local ainda pode não estar publicada.
-            if(arq.size>0 && (!tamanhosPublicados.has(relativo) || tamanhosPublicados.get(relativo)===arq.size) && Number.isFinite(data) && data>0) mapa.set(relativo,data);
+            if (tamanhosPublicados.has(relativo) && tamanhosPublicados.get(relativo)!==arq.size) { divergentes.add(relativo); return; }
+            if(arq.size>0 && Number.isFinite(data) && data>0) mapa.set(relativo,data);
           }catch{}})());
           if(lote.length>=32){await Promise.all(lote); lote=[];}
         }
@@ -106,10 +112,11 @@ async function lerPastaImagensLocal() {
       await percorrer(pasta);
       if(epoca!==epocaLeituraLocal || !usuarioEhAdministrador())return;
       ultimaLeituraLocal=Date.now();
-      if(!mapa.size) { usarDatasPublicadas(); avisoDatasImagem("Nenhum arquivo publicado correspondente nesta pasta. Verifique se selecionou a pasta Imagens original."); return; }
-      datasImagens=mapa;
+      datasLocais=mapa;
+      imagensLocaisDivergentes=divergentes;
+      datasImagens=new Map([...datasPublicadas, ...mapa]);
       origemDatasImagem="local";
-      avisoDatasImagem(`Datas de modificação locais: ${mapa.size.toLocaleString("pt-BR")} de ${indiceImagens.size.toLocaleString("pt-BR")} imagens. Atualização automática neste navegador.`);
+      avisoDatasImagem(`Datas locais: ${mapa.size.toLocaleString("pt-BR")} • Datas EXIF complementares: ${datasImagens.size-mapa.size} • Sem data: ${indiceImagens.size-datasImagens.size}${divergentes.size ? " • Arquivos locais com tamanho diferente: "+divergentes.size : ""}. ${mapa.size ? "Leitura automática ativa." : "Confira se vinculou a pasta Imagens original."}`);
       atualizarVisaoDatasImagem();
     } catch(erro) {
       if(epoca!==epocaLeituraLocal || !usuarioEhAdministrador())return;
@@ -185,9 +192,13 @@ function compararDataImagem(a, b, tipo) {
 }
 function rotuloDataImagem(produto) {
   if (!(indiceImagens instanceof Set)) return "";
-  if (!produtoTemImagemSalva(produto)) return '<div class="info info-administrativa data-imagem-admin">Imagem: não cadastrada ou arquivo ausente</div>';
+  const arquivo = String(produto.imagem || "").trim();
+  if (!arquivo) return '<div class="info info-administrativa data-imagem-admin pendencia-admin">Imagem: não informada na planilha</div>';
+  if (!produtoTemImagemSalva(produto)) return '<div class="info info-administrativa data-imagem-admin pendencia-admin">Imagem: arquivo ausente na publicação</div>';
   const data = dataImagemProduto(produto);
-  return `<div class="info info-administrativa data-imagem-admin">Imagem: ${data === null ? "data desconhecida" : (origemDatasImagem === "local" ? "modificada em: " + formatadorDataImagem.format(data) : "data EXIF: " + FORMATADOR_EXIF.format(data))}</div>`;
+  const texto = data === null ? (imagensLocaisDivergentes.has(arquivo) ? "versão local diferente da publicada" : "salva, sem data identificada") : (datasLocais.has(arquivo) ? "modificada em: " + formatadorDataImagem.format(data) : "data EXIF: " + FORMATADOR_EXIF.format(data));
+  const divergencia = data !== null && imagensLocaisDivergentes.has(arquivo) ? " • versão local diferente" : "";
+  return `<div class="info info-administrativa data-imagem-admin ${data === null ? "pendencia-admin" : ""}">Imagem: ${texto}${divergencia}</div>`;
 }
 
 function produtoTemImagemSalva(produto) {
@@ -200,6 +211,7 @@ function aplicarFiltroImagem(lista) {
   const tipo = document.getElementById("filtroImagem").value;
   if (tipo === "sem-imagem") return lista.filter(produto => !produtoTemImagemSalva(produto));
   if (tipo === "com-imagem") return lista.filter(produtoTemImagemSalva);
+  if (tipo === "sem-data") return lista.filter(p => produtoTemImagemSalva(p) && dataImagemProduto(p) === null);
   return lista;
 }
 
@@ -343,7 +355,7 @@ function aplicarPerfilCatalogo(perfil) {
   document.body.dataset.perfil = perfil;
   atualizarOrdenacoesImagem();
   if (perfil === "administrador") carregarIndiceImagens();
-  else { epocaLeituraLocal++; document.getElementById("filtroImagem").value = "todos"; }
+  else { epocaLeituraLocal++; document.getElementById("filtroImagem").value = "todos"; document.getElementById("filtroCadastro").value = "todos"; }
 
 
   const perfilNome = document.getElementById("perfilAcessoNome");
@@ -585,48 +597,71 @@ function detectarEstruturaDaPlanilha(dados) {
       imagem: localizar("imagem"),
       codigoFornecedor: localizar("codigo fornecedor", "codigo do fornecedor"),
       fornecedor: localizar("fornecedor"),
-      categoria: localizar("categoria")
+      categoria: localizar("categoria"),
+      precoVenda: localizar("preço de venda", "preço venda", "preço de venda unitário", "valor de venda", "pr venda", "vl venda", "vlr venda"),
+      codigoComprador: localizar("código do comprador", "código comprador", "cod comprador", "cod. comprador", "cod. do comprador", "codcomprador", "código de comprador")
     }
   };
 }
 
-function criarProdutoAPartirDaLinha(linha, indices = null) {
-  if (indices) {
-    const obter = indice => indice >= 0 ? linha[indice] : "";
+function textoCadastro(valor) {
+  if (valor === null || valor === undefined) return "";
+  const t = String(valor).trim();
+  return /^(?:#N\/A|#N\/D|#REF!|#DIV\/0!|#VALUE!|#VALOR!|#NAME\?|#NOME\?|#NUM!|#NÚM!|#NULL!|#NULO!|#SPILL!|#DESPEJAR!|#CALC!|#GETTING_DATA)$/i.test(t) ? "" : t;
+}
+function cadastroProdutoValido(produto) {
+  return !!(textoCadastro(produto.codigo) && textoCadastro(produto.descricao));
+}
+function camposPendentesCadastro(produto) {
+  return produto.pendenciasCadastro || [];
+}
+// A planilha pode conter valores numéricos ou texto em formato monetário brasileiro.
+const formatadorPrecoVenda = new Intl.NumberFormat("pt-BR", {
+  style: "currency", currency: "BRL"
+});
 
-    return {
-      codigo: String(obter(indices.codigo) || "").trim(),
-      ean: String(obter(indices.ean) || "").trim(),
-      descricao: String(obter(indices.descricao) || "").trim(),
-      embalagem: String(obter(indices.embalagem) || "").trim(),
-      qtdMaster: String(obter(indices.qtdMaster) || "").trim(),
-      estoque: numeroSeguro(obter(indices.estoque)),
-      imagem: String(obter(indices.imagem) || "").trim(),
-      codigoFornecedor: String(obter(indices.codigoFornecedor) || "").trim(),
-      fornecedor: String(obter(indices.fornecedor) || "").trim(),
-      categoria: String(obter(indices.categoria) || "Demais").trim() || "Demais",
-      novidade: false,
-      relevancia: 999
-    };
+function interpretarPrecoVenda(valor) {
+  if (typeof valor === "number") return Number.isFinite(valor) && valor >= 0 ? valor : null;
+  const texto = textoCadastro(valor).replace(/^R\$\s*/i, "").replace(/\s+/g, "");
+  if (!texto) return null;
+
+  let convertido;
+  if (/^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(texto)) {
+    convertido = Number(texto.replace(/\./g, "").replace(",", "."));
+  } else if (/^\d+(?:[,.]\d+)?$/.test(texto)) {
+    convertido = Number(texto.replace(",", "."));
+  } else {
+    return null;
   }
+  return Number.isFinite(convertido) && convertido >= 0 ? convertido : null;
+}
 
-  const primeiraColunaVazia = !String(linha[0] || "").trim();
-  const inicio = primeiraColunaVazia ? 1 : 0;
+function exibirPrecoVenda(valor) {
+  const preco = interpretarPrecoVenda(valor);
+  return preco === null ? "Não informado" : formatadorPrecoVenda.format(preco);
+}
 
-  return {
-    codigo: String(linha[inicio + 0] || "").trim(),
-    ean: String(linha[inicio + 1] || "").trim(),
-    descricao: String(linha[inicio + 2] || "").trim(),
-    embalagem: String(linha[inicio + 3] || "").trim(),
-    qtdMaster: String(linha[inicio + 4] || "").trim(),
-    estoque: numeroSeguro(linha[inicio + 5]),
-    imagem: String(linha[inicio + 6] || "").trim(),
-    codigoFornecedor: String(linha[inicio + 7] || "").trim(),
-    fornecedor: String(linha[inicio + 8] || "").trim(),
-    categoria: String(linha[inicio + 9] || "Demais").trim() || "Demais",
-    novidade: false,
-    relevancia: 999
+function criarProdutoAPartirDaLinha(linha, indices = null) {
+  const inicio = !String(linha[0] || "").trim() ? 1 : 0;
+  const posicoes = indices || {codigo:inicio,ean:inicio+1,descricao:inicio+2,embalagem:inicio+3,qtdMaster:inicio+4,estoque:inicio+5,imagem:inicio+6,codigoFornecedor:inicio+7,fornecedor:inicio+8,categoria:inicio+9};
+  const obter = chave => textoCadastro(posicoes[chave] >= 0 ? linha[posicoes[chave]] : "");
+  const estoqueBruto = posicoes.estoque >= 0 ? linha[posicoes.estoque] : "";
+  const estoqueOriginal = typeof estoqueBruto === "number" ? estoqueBruto : obter("estoque");
+  const estoqueInformado = estoqueOriginal !== "" && /\d/.test(String(estoqueOriginal)) && Number.isFinite(numeroSeguro(estoqueOriginal));
+  const produto = {
+    codigo: obter("codigo"), ean: obter("ean"), descricao: obter("descricao"), embalagem: obter("embalagem"),
+    qtdMaster: obter("qtdMaster"), estoque: estoqueInformado ? numeroSeguro(estoqueOriginal) : 0, estoqueInformado,
+    imagem: obter("imagem"), codigoFornecedor: obter("codigoFornecedor"), fornecedor: obter("fornecedor"),
+    precoVenda: interpretarPrecoVenda(posicoes.precoVenda >= 0 ? linha[posicoes.precoVenda] : null),
+    codigoComprador: obter("codigoComprador"),
+    categoria: obter("categoria") || "Demais", novidade: false, relevancia: 999
   };
+  produto.pendenciasCadastro = [["codigo","Código"],["descricao","Descrição"],["ean","EAN"],["embalagem","Embalagem"],["qtdMaster","QTD Master"],["codigoFornecedor","Código fornecedor"],["fornecedor","Fornecedor"]].filter(([chave])=>!produto[chave]).map(([,rotulo])=>rotulo);
+  if (!estoqueInformado) produto.pendenciasCadastro.push("Estoque");
+  // Planilhas anteriores continuam compatíveis: só revisa campos novos quando a coluna existe.
+  if (posicoes.precoVenda >= 0 && produto.precoVenda === null) produto.pendenciasCadastro.push("Preço de Venda");
+  if (posicoes.codigoComprador >= 0 && !produto.codigoComprador) produto.pendenciasCadastro.push("Código do Comprador");
+  return produto;
 }
 
 function numeroSeguro(valor) {
@@ -681,7 +716,7 @@ function marcarNovidades() {
 
 function produtosDoModo() {
   const config = CONFIG[modoAtual];
-  let lista = produtos;
+  let lista = usuarioEhAdministrador() ? produtos : produtos.filter(cadastroProdutoValido);
 
   if (config.filtroTernura) {
     lista = lista.filter(produto => {
@@ -798,7 +833,7 @@ function aplicarFiltroEstoque(lista) {
   }
 
   if (tipo === "sem-estoque") {
-    return lista.filter(produto => numeroSeguro(produto.estoque) <= 0);
+    return lista.filter(produto => produto.estoqueInformado !== false && numeroSeguro(produto.estoque) <= 0);
   }
 
   return lista;
@@ -1162,6 +1197,7 @@ function aplicarFiltros() {
   );
 
   resultado = aplicarFiltroImagem(resultado);
+  if (usuarioEhAdministrador() && document.getElementById("filtroCadastro").value === "pendentes") resultado = resultado.filter(p => camposPendentesCadastro(p).length > 0);
 
   produtosFiltrados = ordenarProdutos(resultado);
   paginaAtual = 1;
@@ -1266,7 +1302,10 @@ function mostrarProdutos() {
           ? `
             <div class="info info-administrativa">Código Fornecedor: ${produto.codigoFornecedor || "Não informado"}</div>
             <div class="fornecedor info-administrativa">${produto.fornecedor || "Fornecedor não informado"}</div>
+            <div class="info info-administrativa">Preço de Venda: <strong>${exibirPrecoVenda(produto.precoVenda)}</strong></div>
+            <div class="info info-administrativa">Código do Comprador: ${escapeHtmlCotacaoV2(produto.codigoComprador || "Não informado")}</div>
             ${rotuloDataImagem(produto)}
+            ${camposPendentesCadastro(produto).length ? `<div class="info info-administrativa pendencia-admin">Cadastro pendente: ${camposPendentesCadastro(produto).join(", ")}</div>` : ""}
           `
           : ""
       }
@@ -1283,7 +1322,9 @@ function mostrarProdutos() {
       alternarFavorito(produto);
     });
 
-    card.querySelector(".btn-adicionar-cotacao-v2").addEventListener("click", () => {
+    const btnCotacaoCard = card.querySelector(".btn-adicionar-cotacao-v2");
+    if (!cadastroProdutoValido(produto)) { btnCotacaoCard.disabled = true; btnCotacaoCard.textContent = "Cadastro pendente"; }
+    btnCotacaoCard.addEventListener("click", () => {
       adicionarProdutoCotacao(produto, card);
     });
 
@@ -1338,6 +1379,7 @@ function limparFiltros() {
   document.getElementById("ordenacao").value = modoAtual === "novidades" ? "codigo-decrescente" : "maior-estoque";
   document.getElementById("filtroEstoque").value = "com-estoque";
   document.getElementById("filtroImagem").value = "todos";
+  document.getElementById("filtroCadastro").value = "todos";
   document.getElementById("sugestoesFornecedor").classList.remove("ativo");
   limparCategoriaSelecionada();
 
@@ -1445,6 +1487,8 @@ function criarItemCotacao(produto) {
     fornecedor: usuarioEhAdministrador()
       ? String(produto.fornecedor || "").trim()
       : "",
+    precoVenda: usuarioEhAdministrador() ? produto.precoVenda : null,
+    codigoComprador: usuarioEhAdministrador() ? produto.codigoComprador : "",
     quantidade: master,
     observacao: ""
   };
@@ -1478,7 +1522,9 @@ function sincronizarDadosCotacaoComProdutos() {
         : "",
       fornecedor: usuarioEhAdministrador()
         ? String(produto.fornecedor || item.fornecedor || "").trim()
-        : ""
+        : "",
+      precoVenda: usuarioEhAdministrador() ? produto.precoVenda : null,
+      codigoComprador: usuarioEhAdministrador() ? produto.codigoComprador : ""
     };
 
     atualizado.quantidade = normalizarQuantidadeMaster(
@@ -1534,10 +1580,13 @@ function carregarCotacaoDoPerfil() {
       quantidade: normalizarQuantidadeMaster(item.quantidade, master),
       observacao: String(item.observacao || ""),
       codigoFornecedor: usuarioEhAdministrador() ? String(item.codigoFornecedor || "") : "",
-      fornecedor: usuarioEhAdministrador() ? String(item.fornecedor || "") : ""
+      fornecedor: usuarioEhAdministrador() ? String(item.fornecedor || "") : "",
+      precoVenda: usuarioEhAdministrador() ? interpretarPrecoVenda(item.precoVenda) : null,
+      codigoComprador: usuarioEhAdministrador() ? textoCadastro(item.codigoComprador) : ""
     };
   });
 
+  sincronizarDadosCotacaoComProdutos();
   atualizarCotacaoV2();
 }
 
@@ -1577,6 +1626,7 @@ function salvarHistoricoCotacoes() {
 }
 
 function adicionarProdutoCotacao(produto, card = null) {
+  if (!cadastroProdutoValido(produto)) { mostrarToast("Corrija o código e a descrição na planilha antes de cotar."); return; }
   const codigo = String(produto.codigo || "").trim();
   const existente = cotacao.find(item => String(item.codigo || "").trim() === codigo);
 
@@ -1712,6 +1762,8 @@ function renderizarListaCotacaoV2(preservarScroll = false) {
               ? `
                 <span><b>Cód. Fornecedor:</b> ${escapeHtmlCotacaoV2(item.codigoFornecedor || "-")}</span>
                 <span><b>Fornecedor:</b> ${escapeHtmlCotacaoV2(item.fornecedor || "-")}</span>
+                <span><b>Preço de Venda:</b> ${exibirPrecoVenda(item.precoVenda)}</span>
+                <span><b>Código do Comprador:</b> ${escapeHtmlCotacaoV2(item.codigoComprador || "Não informado")}</span>
               `
               : ""
           }
@@ -1782,6 +1834,7 @@ function renderizarListaCotacaoV2(preservarScroll = false) {
 
 function atualizarEstadoBotoesCotacaoV2() {
   document.querySelectorAll(".btn-adicionar-cotacao-v2").forEach(botao => {
+    if (botao.disabled) return;
     const codigo = String(botao.dataset.codigo || "").trim();
     const presente = cotacao.some(
       item => String(item.codigo || "").trim() === codigo
@@ -2215,7 +2268,9 @@ function registrarHistoricoCotacaoV2(tipo) {
     itens: cotacao.map(item => ({
       ...item,
       codigoFornecedor: usuarioEhAdministrador() ? item.codigoFornecedor : "",
-      fornecedor: usuarioEhAdministrador() ? item.fornecedor : ""
+      fornecedor: usuarioEhAdministrador() ? item.fornecedor : "",
+      precoVenda: usuarioEhAdministrador() ? interpretarPrecoVenda(item.precoVenda) : null,
+      codigoComprador: usuarioEhAdministrador() ? textoCadastro(item.codigoComprador) : ""
     }))
   };
 
@@ -2298,7 +2353,9 @@ function reabrirCotacaoHistoricoV2(id) {
   cotacao = (entrada.itens || []).map(item => ({
     ...item,
     codigoFornecedor: usuarioEhAdministrador() ? String(item.codigoFornecedor || "") : "",
-    fornecedor: usuarioEhAdministrador() ? String(item.fornecedor || "") : ""
+    fornecedor: usuarioEhAdministrador() ? String(item.fornecedor || "") : "",
+    precoVenda: usuarioEhAdministrador() ? interpretarPrecoVenda(item.precoVenda) : null,
+    codigoComprador: usuarioEhAdministrador() ? textoCadastro(item.codigoComprador) : ""
   }));
 
   dadosCotacao = {
@@ -2306,6 +2363,7 @@ function reabrirCotacaoHistoricoV2(id) {
     cnpj: String(entrada.cnpj || "")
   };
 
+  sincronizarDadosCotacaoComProdutos();
   salvarCotacaoAtual();
   atualizarCotacaoV2();
   fecharHistoricoCotacoesV2();
@@ -3268,6 +3326,10 @@ document.getElementById("buscaFornecedor").addEventListener("focus", mostrarSuge
 document.getElementById("ordenacao").addEventListener("change", aplicarFiltros);
 
 document.getElementById("filtroImagem").addEventListener("change", aplicarFiltros);
+document.getElementById("filtroCadastro").addEventListener("change", () => {
+  if (usuarioEhAdministrador() && document.getElementById("filtroCadastro").value === "pendentes") document.getElementById("filtroEstoque").value = "todos";
+  aplicarFiltros();
+});
 
 document.getElementById("filtroEstoque").addEventListener("change", () => {
   mostrarSugestoesFornecedor();
